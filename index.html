@@ -43,7 +43,7 @@
   nav button.on{color:var(--accent-strong);border-bottom-color:var(--accent);font-weight:700}
   main{padding-block:18px 60px}
   .panel{display:none}.panel.on{display:block}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--accent);border-radius:12px;padding:16px;margin-bottom:14px}
   .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
   .filters label{font-size:14px;color:var(--muted);display:flex;align-items:center;gap:6px}
   .muted{color:var(--muted)} .small{font-size:13px}
@@ -69,7 +69,7 @@
   .tablewrap{overflow-x:auto}
   tr.next td{background:var(--accent-soft)}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
-  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .stat{background:var(--card);border:1px solid var(--accent);border-radius:12px;padding:14px}
   .stat .v{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
   .stat .k{font-size:13px;color:var(--muted)}
   .hero{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
@@ -642,7 +642,7 @@ function renderLee(){
 const METRICS = [['PTS','득점'],['REB','리바운드'],['AST','어시스트'],['BLK','블록'],['STL','스틸'],['MIN','출전시간']];
 function renderStats(){
   const team = S.teams[REMIX_ID];
-  $('#hero').innerHTML = `<img src="https://a.espncdn.com/i/headshots/nba-development/players/full/4592308.png" onerror="this.style.visibility='hidden'" alt="">
+  $('#hero').innerHTML = `<img src="https://a.espncdn.com/i/headshots/nba-development/players/full/4592308.png" onerror="this.remove()" alt="">
     <div><h2>이현중 Hyunjung Lee</h2><div class="muted">${team ? esc(team.name) : 'Rip City Remix'} · 포틀랜드 트레일블레이저스 산하 · 2026-27 시즌</div></div>`;
   const P = S.log.filter(r => r.played); const n = P.length;
   const sum = k => P.reduce((a, r) => a + r[k], 0);
