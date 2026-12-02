@@ -18,6 +18,7 @@ const FILE = path.join(__dirname, 'index.html');
     addEventListener(){}, classList: { toggle(){} }, scrollIntoView(){} });
   const els = {};
   globalThis.window = globalThis;
+  globalThis.addEventListener = () => {};
   globalThis.__UPDATER__ = true;
   globalThis.document = { querySelector: s => (els[s] ??= stub()), querySelectorAll: () => [], getElementById: () => null, addEventListener(){} };
   globalThis.localStorage = { getItem: () => null, setItem(){} };
@@ -32,6 +33,8 @@ const FILE = path.join(__dirname, 'index.html');
       await loadSchedules(true);
       console.log('이현중 경기 기록 받는 중...');
       await loadLeeLog();
+      console.log('G리그 순위 받는 중...');
+      try { await loadStandings(true); } catch (e) { console.log('  순위 실패, 이전 데이터 유지'); }
       console.log('NBA 콜업 선수 확인 중... (G리그 경기 기록 전체 확인, 1~2분 걸려요)');
       try { await loadCallups(true); } catch (e) { console.log('  콜업 목록 실패, 이전 데이터 유지'); S.callups = prevUps; S.otherSigns = prevOthers; }
       return { snap: snapshot(), games: S.games.length, log: S.log.filter(r => r.played).length, ups: (S.callups || []).length };
