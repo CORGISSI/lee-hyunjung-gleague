@@ -78,6 +78,23 @@
   .metric-tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
   .hi{background:var(--accent-soft);font-weight:700}
   a{color:var(--accent)}
+  /* 라이브 점수판 */
+  .live{background:var(--card);border:2px solid var(--accent);border-radius:14px;padding:14px 16px;margin-bottom:14px;display:grid;gap:10px}
+  .live-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+  .live-dot{display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#fff;font-weight:800;font-size:12px;padding:3px 9px;border-radius:99px;letter-spacing:.04em}
+  .live-dot::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+  .live-dot.pre{background:var(--muted)} .live-dot.pre::before{animation:none}
+  @keyframes blink{50%{opacity:.25}}
+  @media (prefers-reduced-motion: reduce){.live-dot::before{animation:none}}
+  .live-score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}
+  .live-team{display:flex;align-items:center;gap:8px;min-width:0;font-weight:700}
+  .live-team.r{justify-content:flex-end;text-align:right}
+  .live-team img{width:30px;height:30px;object-fit:contain;flex:none}
+  .live-team span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .live-pts{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .live-lee{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px;background:var(--accent-soft);border-radius:10px;padding:10px}
+  .live-lee div{text-align:center} .live-lee b{display:block;font-size:22px;font-variant-numeric:tabular-nums} .live-lee small{color:var(--muted);font-size:12px}
+  .live-lee .who{grid-column:1/-1;text-align:left;font-weight:700;font-size:13px}
   footer{font-size:12px;color:var(--muted);padding:20px 0}
   @media (max-width:600px){
     .game{grid-template-columns:54px minmax(0,1fr);}
@@ -105,6 +122,7 @@
 
 <main class="wrap">
   <div id="status" class="status"></div>
+  <div id="live" class="live" hidden></div>
 
   <!-- 1. 전체 일정 -->
   <section class="panel on" id="p-all">
@@ -487,6 +505,81 @@ function renderNBA(){
 
 function renderEverything(){ fillFilters(); renderAll(); renderLee(); renderStats(); renderNBA(); }
 
+/* ---------- 라이브 모드: 립시티 경기 중에만 1분마다 갱신 ---------- */
+const LIVE = { timer: null, busy: false, finalId: null, finalUntil: 0, lastLee: null, demo: false };
+const usDate = d => new Intl.DateTimeFormat('en-CA', {timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit'}).format(d).replace(/-/g, '');
+function liveCandidate(){
+  const now = Date.now();
+  if (LIVE.demo) return S.remix.filter(g => g.completed).pop();
+  if (LIVE.finalId && now < LIVE.finalUntil) return S.remix.find(g => g.id === LIVE.finalId);
+  // 진행 중이거나, 시작 15분 전 ~ 시작 4시간 후인 경기
+  return S.remix.find(g => g.state === 'in' || (!g.completed && now >= g.date - 15*60e3 && now <= +g.date + 4*3600e3));
+}
+async function liveTick(){
+  if (LIVE.busy) return;
+  const g = liveCandidate();
+  if (!g){ $('#live').hidden = true; return; }
+  if (g.id === LIVE.finalId && g.completed && !LIVE.demo){ renderLive(g, LIVE.lastLee, true); return; } // 종료된 경기는 다시 받지 않음
+  LIVE.busy = true;
+  try{
+    const bust = '&_=' + Math.floor(Date.now() / 30000);
+    const get = u => fetch(u + bust).then(r => r.ok ? r.json() : null).catch(() => null);
+    const [sb, sum] = await Promise.all([get(GL + 'scoreboard?dates=' + usDate(g.date)), get(GL + 'summary?event=' + g.id)]);
+    const ev = sb && (sb.events || []).find(e => e.id === g.id);
+    const comp = ev ? ev.competitions[0] : (sum && sum.header && sum.header.competitions[0]);
+    if (comp){
+      const st = comp.status || {}, ty = st.type || {};
+      for (const c of comp.competitors || []){
+        const side = c.homeAway === 'home' ? g.home : g.away;
+        side.score = c.score && typeof c.score === 'object' ? c.score.displayValue : c.score;
+        side.winner = c.winner;
+      }
+      if (ty.state) g.state = ty.state;
+      g.detail = ty.shortDetail || g.detail; g.completed = !!ty.completed;
+      g.clock = st.displayClock; g.period = st.period;
+    }
+    let lee = null;
+    for (const t of (sum && sum.boxscore && sum.boxscore.players) || []){
+      const st = t.statistics && t.statistics[0]; if (!st) continue;
+      const a = (st.athletes || []).find(a => String(a.athlete.id) === LEE_ID);
+      if (a){ lee = { starter: a.starter, dnp: a.didNotPlay }; if (a.stats && a.stats.length) st.labels.forEach((l, k) => lee[l] = a.stats[k]); }
+    }
+    LIVE.lastLee = lee;
+    renderLive(g, lee, !!(sb || sum));
+    renderAll(); renderLee();
+    if (g.completed && LIVE.finalId !== g.id){
+      // 경기 종료: 30분 동안 최종 점수를 보여주고, 3분 뒤 전체 기록을 다시 불러옴
+      LIVE.finalId = g.id; LIVE.finalUntil = Date.now() + 30*60e3;
+      if (!LIVE.demo) setTimeout(() => load(true), 180e3);
+    }
+  } finally { LIVE.busy = false; }
+}
+function renderLive(g, lee, ok){
+  const el = $('#live'); el.hidden = false;
+  const live = g.state === 'in', fin = g.completed;
+  const tm = t => ({ name: t.name || (S.teams[t.id] || {}).name || '', logo: t.logo || (S.teams[t.id] || {}).logo });
+  const a = tm(g.away), h = tm(g.home);
+  const badge = fin ? '<span class="live-dot pre">경기 종료</span>' : live ? '<span class="live-dot">LIVE</span>' : '<span class="live-dot pre">곧 시작</span>';
+  const per = g.period > 4 ? '연장 ' + (g.period - 4) : g.period ? g.period + '쿼터' : '';
+  const when = live ? `${per} ${esc(g.clock || '')}` : fin ? esc(g.detail || '') : `${fmtTime(g.date)} 시작`;
+  const note = !ok ? '실시간 데이터를 불러오지 못했어요' : fin ? '최종 기록' : '1분마다 자동 업데이트';
+  const logo = t => t.logo ? `<img src="${esc(t.logo)}" alt="">` : '';
+  const stats = [['PTS','득점'],['REB','리바운드'],['AST','어시스트'],['BLK','블록'],['STL','스틸']];
+  const leeHtml = lee && !lee.dnp && lee.PTS != null
+    ? `<div class="live-lee"><div class="who">이현중${lee.starter ? ' (선발)' : ''} · ${esc(lee.MIN || 0)}분 출전</div>${stats.map(([k, l]) => `<div><b>${esc(lee[k] ?? 0)}</b><small>${l}</small></div>`).join('')}<div><b>${esc(lee['3PT'] || '0-0')}</b><small>3점슛</small></div></div>`
+    : `<div class="live-lee"><div class="who">이현중 · ${lee && lee.dnp ? '결장' : live ? '아직 출전 기록이 없어요' : '경기가 시작되면 실시간 기록이 나와요'}</div></div>`;
+  el.innerHTML = `<div class="live-top">${badge}<span>${when}</span><span style="margin-left:auto">${note}</span></div>
+    <div class="live-score"><div class="live-team">${logo(a)}<span>${esc(a.name)}</span></div>
+      <div class="live-pts">${live || fin ? `${esc(g.away.score ?? 0)} : ${esc(g.home.score ?? 0)}` : 'vs'}</div>
+      <div class="live-team r"><span>${esc(h.name)}</span>${logo(h)}</div></div>${leeHtml}`;
+}
+function startLiveWatch(){
+  try{ LIVE.demo = location.hash === '#live-demo'; }catch(_){}
+  if (LIVE.timer) return;
+  liveTick();
+  LIVE.timer = setInterval(liveTick, 60e3);
+}
+
 /* ---------- boot ---------- */
 const fmtAt = iso => new Date(iso).toLocaleString('ko-KR', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'});
 async function load(force){
@@ -544,8 +637,10 @@ if (!window.__UPDATER__){
   if (sn){
     try{ hydrate(sn); renderEverything(); $('#updated').textContent = `내장 데이터 (${fmtAt(sn.at)} 기준) · 최신 데이터 확인 중…`; }catch(e){ console.error(e); }
   }
-  load(false);
+  startLiveWatch();
+  load(false).then(liveTick);
 }
+window.addEventListener('hashchange', () => { LIVE.demo = location.hash === '#live-demo'; liveTick(); });
 </script>
 </body>
 </html>
