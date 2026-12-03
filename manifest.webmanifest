@@ -1,0 +1,17 @@
+{
+  "name": "이현중 G리그 트래커",
+  "short_name": "이현중 G리그",
+  "description": "립시티 리믹스 이현중 선수의 G리그 일정, 경기별 기록, 순위, NBA 콜업 소식",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14161b",
+  "theme_color": "#e8590c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
